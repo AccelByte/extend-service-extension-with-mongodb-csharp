@@ -1,4 +1,4 @@
-﻿// Copyright (c) 2022-2024 AccelByte Inc. All Rights Reserved.
+﻿// Copyright (c) 2022-2026 AccelByte Inc. All Rights Reserved.
 // This is licensed software from AccelByte Inc, for limitations
 // and restrictions contact your company contract manager.
 
@@ -9,6 +9,8 @@ using Microsoft.Extensions.Logging;
 
 using Grpc.Core;
 using Grpc.Core.Interceptors;
+
+using AccelByte.Extend.ServiceExtension.Server.Observability;
 
 namespace AccelByte.Extend.ServiceExtension.Server
 {
@@ -29,8 +31,16 @@ namespace AccelByte.Extend.ServiceExtension.Server
             }
             catch (Exception x)
             {
-                _Logger.LogError($"{context.Method} - Error: {x.Message}");
-                throw new RpcException(new Status(StatusCode.Internal, x.Message));
+                if (x is not RpcException)
+                {
+                    // Nothing handled this one, so it is reported here, once: the SERVER span is
+                    // marked as failed and one ERROR line is logged. An RpcException was already
+                    // reported where it was thrown.
+                    Obs.RecordError(_Logger, x, "unhandled exception in gRPC method");
+                }
+                // Every exception, RpcException included, reaches the caller as Internal with the
+                // exception's message, as it always has in this app. URLs in it are redacted.
+                throw new RpcException(new Status(StatusCode.Internal, Obs.ErrorText(x)));
             }
         }
     }
